@@ -136,19 +136,160 @@ const Players = (() => {
     return getPositionAvgOverall(players);
   }
 
-  return {
-    getOverallClass,
-    getOverallLabel,
-    formatValue,
-    formatSalary,
-    getPosGroup,
-    getPosColor,
-    evolveAfterMatch,
-    evolveAfterTraining,
-    restEnergy,
-    agePlayer,
-    calcValue,
-    getSquadOverall,
-    getPositionAvgOverall,
-  };
+  function shouldRetire(player) {
+  if (player.idade < 35) return false;
+
+  const retireChance = Math.min(
+    0.95,
+    (player.idade - 34) * 0.2
+  );
+
+  return Math.random() < retireChance;
+}
+
+function clearTempBonuses(player) {
+  player.bonusTemporarios = {};
+  player.treinosSessao = 0;
+}
+
+function getEffectiveOverall(player) {
+  let effective = player.overall;
+
+  const bonuses =
+    player.bonusTemporarios || {};
+
+  for (const val of Object.values(bonuses)) {
+    effective += val * 0.5;
+  }
+
+  return Math.round(
+    Math.min(99, effective)
+  );
+}
+
+function updateAtributo(
+  player,
+  attr,
+  delta
+) {
+  if (!player.atributos) return;
+
+  if (player.atributos[attr] !== undefined) {
+    player.atributos[attr] = Math.max(
+      1,
+      Math.min(
+        20,
+        player.atributos[attr] + delta
+      )
+    );
+  }
+}
+
+function registerMatchRating(
+  player,
+  rating
+) {
+  if (!player.notasPartidas)
+    player.notasPartidas = [];
+
+  player.notasPartidas.push(rating);
+
+  const last10 =
+    player.notasPartidas.slice(-10);
+
+  player.notaMedia =
+    last10.reduce((s, v) => s + v, 0) /
+    last10.length;
+}
+
+function hasComportamento(
+  player,
+  comportamento
+) {
+  return (
+    player.comportamentos || []
+  ).includes(comportamento);
+}
+
+function calcComportamentoBonus(
+  player,
+  context
+) {
+  let bonus = 0;
+
+  const c =
+    player.comportamentos || [];
+
+  if (context === 'finalizar') {
+    if (c.includes('arrisca-muito'))
+      bonus += 0.5;
+
+    if (c.includes('evita-riscos'))
+      bonus -= 0.3;
+
+    if (
+      c.includes(
+        'especialista-bolas-paradas'
+      )
+    )
+      bonus += 0.3;
+  }
+
+  if (context === 'defender') {
+    if (c.includes('agressivo'))
+      bonus += 0.6;
+
+    if (c.includes('concentrado'))
+      bonus += 0.3;
+
+    if (c.includes('cabeça-quente'))
+      bonus -= 0.2;
+  }
+
+  if (context === 'sub') {
+    if (
+      c.includes(
+        'super-substituto'
+      )
+    )
+      bonus += 1.0;
+  }
+
+  if (context === 'lideranca') {
+    if (c.includes('líder'))
+      bonus += 0.8;
+
+    if (c.includes('experiente'))
+      bonus += 0.5;
+  }
+
+  return bonus;
+}
+
+return {
+  getOverallClass,
+  getOverallLabel,
+  formatValue,
+  formatSalary,
+  getPosGroup,
+  getPosColor,
+  evolveAfterMatch,
+  evolveAfterTraining,
+
+  clearTempBonuses,
+  getEffectiveOverall,
+
+  restEnergy,
+  agePlayer,
+  calcValue,
+  getSquadOverall,
+  getPositionAvgOverall,
+
+  registerMatchRating,
+  hasComportamento,
+  calcComportamentoBonus,
+
+  shouldRetire,
+  updateAtributo,
+};
 })();

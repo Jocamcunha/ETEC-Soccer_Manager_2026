@@ -73,26 +73,7 @@ const Teams = (() => {
   }
 
   function aiManageSquad(state, club) {
-    // AI: assign best available players to starting lineup
-    const available = getClubPlayers(state, club.id)
-      .filter(p => !p.lesao && p.suspensao === 0)
-      .sort((a, b) => b.overall - a.overall);
-
-    const posNeeded = DB.buildPositionSet(club.formacao);
-    const titled = [];
-    const used = new Set();
-
-    // Try to fill positions
-    for (const reqPos of posNeeded) {
-      const group = Players.getPosGroup(reqPos);
-      // Find best player for this position group not yet used
-      let best = available.find(p => !used.has(p.id) && Players.getPosGroup(p.posicao) === group);
-      if (!best) best = available.find(p => !used.has(p.id)); // fallback: any
-      if (best) { titled.push(best.id); used.add(best.id); }
-    }
-
-    club.titulares = titled.slice(0, 11);
-    club.reservas  = available.filter(p => !used.has(p.id)).slice(0, 7).map(p => p.id);
+    buildLineup(state, club);
   }
 
   function aiTransfer(state) {
@@ -130,19 +111,245 @@ const Teams = (() => {
     });
   }
 
-  return {
-    getClubById,
-    getPlayerById,
-    getClubPlayers,
-    getClubTitulares,
-    getClubReservas,
-    getSquadOverall,
-    getTableRow,
-    sortTable,
-    getLeagueTable,
-    resetStats,
-    applyResult,
-    aiManageSquad,
-    aiTransfer,
-  };
+  function buildLineup(
+    state,
+    club
+  ) {
+    const posSet =
+      DB.buildPositionSet(
+        club.formacao
+      );
+
+    const available =
+      getClubPlayers(
+        state,
+        club.id
+      )
+        .filter(
+          p =>
+            !p.lesao &&
+            p.suspensao === 0
+        )
+        .sort(
+          (a, b) =>
+            Players.getEffectiveOverall(
+              b
+            ) -
+            Players.getEffectiveOverall(
+              a
+            )
+        );
+
+    const titled = [];
+    const used = new Set();
+
+    for (
+      let i = 0;
+      i < posSet.length &&
+      i < 11;
+      i++
+    ) {
+      const slotPos =
+        posSet[i];
+
+      const slotGroup =
+        Players.getPosGroup(
+          slotPos
+        );
+
+      let best =
+        available.find(
+          p =>
+            !used.has(p.id) &&
+            p.posicao === slotPos
+        );
+
+      if (!best)
+        best =
+          available.find(
+            p =>
+              !used.has(p.id) &&
+              Players.getPosGroup(
+                p.posicao
+              ) === slotGroup
+          );
+
+      if (!best)
+        best =
+          available.find(
+            p =>
+              !used.has(p.id)
+          );
+
+      if (best) {
+        titled.push(best.id);
+        used.add(best.id);
+
+        if (
+          !club.funcoesTitulares
+        ) {
+          club.funcoesTitulares =
+            {};
+        }
+
+        if (
+          !club.funcoesTitulares[
+            best.id
+          ]
+        ) {
+          const roleOpts =
+            Roles.getRolesForPos(
+              slotPos
+            );
+
+          club.funcoesTitulares[
+            best.id
+          ] = {
+            slotPos,
+            role:
+              roleOpts[0] ||
+              null,
+          };
+        } else {
+          club.funcoesTitulares[
+            best.id
+          ].slotPos =
+            slotPos;
+        }
+      }
+    }
+
+    club.titulares =
+      titled;
+
+    club.reservas =
+      available
+        .filter(
+          p =>
+            !used.has(p.id)
+        )
+        .slice(0, 7)
+        .map(
+          p => p.id
+        );
+
+    return club;
+  }
+
+function getPlayerSlotPos(
+  club,
+  playerId
+) {
+  const posSet =
+    DB.buildPositionSet(
+      club.formacao
+    );
+
+  const idx =
+    (
+      club.titulares || []
+    ).indexOf(playerId);
+
+  if (
+    idx === -1 ||
+    idx >= posSet.length
+  )
+    return null;
+
+  return posSet[idx];
+}
+
+function getPlayerRole(
+  club,
+  playerId
+) {
+  if (
+    !club.funcoesTitulares
+  )
+    return null;
+
+  return (
+    club.funcoesTitulares[
+      playerId
+    ]?.role || null
+  );
+}
+
+function setPlayerRole(
+  club,
+  playerId,
+  role
+) {
+  if (
+    !club.funcoesTitulares
+  ) {
+    club.funcoesTitulares =
+      {};
+  }
+
+  if (
+    !club.funcoesTitulares[
+      playerId
+    ]
+  ) {
+    club.funcoesTitulares[
+      playerId
+    ] = {};
+  }
+
+  club.funcoesTitulares[
+    playerId
+  ].role = role;
+}
+
+function getFormRating(
+  club
+) {
+  const forma =
+    club.formaRecente ||
+    [];
+
+  if (!forma.length)
+    return 0;
+
+  const pts =
+    forma.reduce(
+      (s, r) =>
+        s +
+        (r === 'W'
+          ? 3
+          : r === 'D'
+          ? 1
+          : 0),
+      0
+    );
+
+  return (
+    pts /
+    (forma.length * 3)
+  );
+}
+
+return {
+  getClubById,
+  getPlayerById,
+  getClubPlayers,
+  getClubTitulares,
+  getClubReservas,
+  getSquadOverall,
+  getTableRow,
+  sortTable,
+  getLeagueTable,
+  resetStats,
+  applyResult,
+
+  aiManageSquad,
+  aiTransfer,
+
+  buildLineup,
+  getPlayerSlotPos,
+  getPlayerRole,
+  setPlayerRole,
+  getFormRating,
+};
 })();
