@@ -7,4 +7,4 @@ Desenvolvido pelo trabalho conjunto de:
 * Davi Nathan M.
 * Levi Nathanael M.
 * Lucas de J.
-* Tomás 
+* Thomás da S.
